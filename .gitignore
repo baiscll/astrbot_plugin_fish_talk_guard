@@ -1,0 +1,10 @@
+# Python
+__pycache__/
+*.pyc
+
+# 运行期数据（用户自己的词库/统计/日志/风格/存档，不进仓库）
+lexicons.json
+logs.json
+stats.json
+style.json
+archives/

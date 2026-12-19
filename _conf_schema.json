@@ -1,0 +1,171 @@
+{
+  "enabled": {
+    "type": "bool",
+    "default": true,
+    "description": "插件总开关。关掉后完全不介入消息。"
+  },
+  "mode": {
+    "type": "string",
+    "default": "standard",
+    "options": [
+      "standard"
+    ],
+    "description": "工作模式。standard＝标准模式：词库预筛 → 判定 → 重写。"
+  },
+  "observe_only": {
+    "type": "bool",
+    "default": false,
+    "description": "【调试用】观察模式：只记录命中与判定结果，不改写消息。调词库和提示词时打开；正式使用请保持关闭。"
+  },
+  "judge_provider_id": {
+    "type": "string",
+    "_special": "select_provider",
+    "default": "",
+    "description": "判定模型。建议选便宜的小模型；留空＝跟随当前对话模型。"
+  },
+  "rewrite_provider_id": {
+    "type": "string",
+    "_special": "select_provider",
+    "default": "",
+    "description": "重写模型。建议选语言能力强的模型；留空＝跟随当前对话模型。"
+  },
+  "fallback_provider_ids": {
+    "type": "string",
+    "default": "",
+    "description": "备用模型，多个用英文逗号分隔。判定/重写失败或超时时按顺序尝试，全部失败则直接发原文。"
+  },
+  "judge_timeout_seconds": {
+    "type": "float",
+    "default": 20,
+    "description": "判定调用超时（秒）。超时直接放行原文。"
+  },
+  "rewrite_timeout_seconds": {
+    "type": "float",
+    "default": 30,
+    "description": "重写调用超时（秒）。超时直接放行原文。"
+  },
+  "merge_judge_rewrite": {
+    "type": "bool",
+    "default": false,
+    "description": "判定与重写用同一个模型时，合并成一次调用（省一遍输入 token，约省 1~1.5k）。只有两边落到同一个模型时才生效；带「强制补上」的正向词仍走两次调用。改写质量可能略降，建议先用试跑对比。"
+  },
+  "merged_output_format": {
+    "type": "string",
+    "default": "json",
+    "options": [
+      "json",
+      "sections"
+    ],
+    "description": "【实验项】合并调用的输出格式。json＝默认，推荐；sections＝按【判定】【原文标记】【重写】三段输出。一般保持 json 即可。"
+  },
+  "read_context": {
+    "type": "bool",
+    "default": true,
+    "description": "把「这条回复在回哪句话」的那条用户消息（截断 200 字）一并交给判定与重写模型，能减少脱离语境的误判。"
+  },
+  "rewrite_min_len_percent": {
+    "type": "int",
+    "default": 55,
+    "description": "改写结果允许的最短长度（占原文百分比，0~1000）。太短视为丢内容。0＝不校验这一侧。"
+  },
+  "rewrite_max_len_percent": {
+    "type": "int",
+    "default": 170,
+    "description": "改写结果允许的最长长度（占原文百分比，0~1000）。太长视为扩写/编造。0＝不校验这一侧。"
+  },
+  "max_rewrite_per_turn": {
+    "type": "int",
+    "default": 1,
+    "description": "每轮最多重写次数。上限 1（重写后不再复检），填更大也只按 1 执行，用于防死循环。"
+  },
+  "min_chars": {
+    "type": "int",
+    "default": 6,
+    "description": "短于此字数的回复不做自检（太短的句子谈不上句式问题）。"
+  },
+  "reply_max_chars": {
+    "type": "int",
+    "default": 1200,
+    "description": "长于此字数的回复整条跳过自检（超长回复只标记不改写成本不可控，先跳过更安全）。"
+  },
+  "judge_extra_prompt": {
+    "type": "text",
+    "default": "",
+    "description": "额外判定提示词，追加到判定系统提示词末尾。可以写正则查不出来的要求，例如「语气够不够活泼／温柔／冷漠」。留空则只对照词库与示例语气判断。"
+  },
+  "rewrite_extra_prompt": {
+    "type": "text",
+    "default": "",
+    "description": "额外重写提示词，追加到重写系统提示词末尾。可以规定语气、放人格参考。留空则优先按词条示例语气生成。"
+  },
+  "example_persona_name": {
+    "type": "string",
+    "default": "",
+    "description": "批量生成示例用语时参考的人格名（留空＝用当前默认人格）。"
+  },
+  "log_keep_turns": {
+    "type": "int",
+    "default": 200,
+    "description": "观察日志保留最近多少条（面板「观察日志」页显示这些记录）。"
+  },
+  "rewrite_all": {
+    "type": "bool",
+    "default": false,
+    "description": "完全二次重写：不看词库、不判定，每条回复都直接交重写模型重写一遍（校验不过就发原文）。每条都会调用一次重写模型，成本最高；建议配合风格档案使用。"
+  },
+  "global_check": {
+    "type": "bool",
+    "default": false,
+    "description": "全局判断：不看关键词，直接读整条回复判断像不像这个角色会说的话。更全面但每条都多一次模型调用；建议先把词库养起来再开。"
+  },
+  "global_full_lexicon": {
+    "type": "bool",
+    "default": true,
+    "description": "全局判断时把风格库词条清单一起给判定模型（不含示例）。"
+  },
+  "judge_advice": {
+    "type": "bool",
+    "default": true,
+    "description": "允许判定模型额外给一句 advice（≤80 字）给重写做参考。"
+  },
+  "rewrite_enhance": {
+    "type": "bool",
+    "default": false,
+    "description": "重写增强：允许重写模型增句/删句/改句（不再只动标记句），红线是不动专业术语与数字、不改变原意、不改变原话情绪。"
+  },
+  "rewrite_minimal_change": {
+    "type": "bool",
+    "default": false,
+    "description": "最小改动：只改命中处，其余字词保留。"
+  },
+  "judge_persona": {
+    "type": "bool",
+    "default": true,
+    "description": "判定时读角色人格摘要。"
+  },
+  "rewrite_persona": {
+    "type": "bool",
+    "default": true,
+    "description": "重写时读角色人格摘要。"
+  },
+  "strict_marked_guard": {
+    "type": "bool",
+    "default": false,
+    "description": "严格举证：判定模型标出来的句子必须能对上真实命中词，否则丢弃。开着更少误改，但容易漏判。"
+  },
+  "global_check_every": {
+    "type": "int",
+    "default": 3,
+    "description": "每 N 条做一次全局判断（1＝每条都查，最贵）。"
+  },
+  "example_catalog_limit": {
+    "type": "int",
+    "default": 10,
+    "description": "每次最多带多少条词条示例给模型参考（0 表示不限制，不推荐）。"
+  },
+  "blacklist": {
+    "type": "string",
+    "default": "",
+    "description": "黑名单：一行一个（或用逗号分隔）会话／QQ号／群号，命中的直接放行。"
+  }
+}
