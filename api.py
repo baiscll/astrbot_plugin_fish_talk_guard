@@ -451,7 +451,7 @@ async def api_diagnostics(plugin, **kwargs):
 
     payload = {
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime()),
-        "plugin_version": "1.0.0",
+        "plugin_version": "1.0.1",
         "python": sys.version.split()[0],
         "platform": sys.platform,
         "counts": {

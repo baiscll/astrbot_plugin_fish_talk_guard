@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 from pathlib import Path
 
 from astrbot.api import logger
@@ -34,7 +35,64 @@ from .core.blacklist import match_blacklist
 from .core.store import LexiconStore, LogStore, StatsStore
 
 PLUGIN_NAME = "astrbot_plugin_fish_talk_guard"
+#: 插件代码与只读资源所在目录（tone_table.json / _conf_schema.json / pages/）
 PLUGIN_DIR = Path(os.path.dirname(os.path.abspath(__file__)))
+#: 运行期数据目录（词库 / 日志 / 统计 / 风格档案 / 存档）。由 __init__ 解析；
+#: 测试可以在实例化前把它设成临时目录。None＝自动解析。
+DATA_DIR: Path | None = None
+
+
+def resolve_data_dir() -> Path:
+    """运行期数据放在 AstrBot 的 data/plugin_data/<plugin_name>。
+
+    不写插件自身目录：升级覆盖插件文件夹时不会连带用户数据一起被覆盖，也符合插件市场要求。
+    """
+    try:
+        from astrbot.api.star import StarTools
+
+        data_dir = Path(StarTools.get_data_dir(PLUGIN_NAME))
+        data_dir.mkdir(parents=True, exist_ok=True)
+        return data_dir
+    except Exception:
+        pass
+    try:
+        from astrbot.core.utils.astrbot_path import get_astrbot_plugin_data_path
+
+        data_dir = Path(get_astrbot_plugin_data_path()) / PLUGIN_NAME
+        data_dir.mkdir(parents=True, exist_ok=True)
+        return data_dir
+    except Exception:
+        # 最后兜底：插件目录（只用于测试/异常环境）
+        return PLUGIN_DIR
+
+
+def _migrate_legacy_data(data_dir: Path) -> None:
+    """老版本把数据写在插件目录下：首次启动时复制到新目录（只搬一次，不覆盖已有文件）。"""
+    try:
+        if data_dir.resolve() == PLUGIN_DIR.resolve():
+            return
+        if (data_dir / "lexicons.json").exists():
+            return
+        if not (PLUGIN_DIR / "lexicons.json").exists():
+            return
+        for name in ("lexicons.json", "logs.json", "stats.json", "style.json"):
+            src_file = PLUGIN_DIR / name
+            dst = data_dir / name
+            if src_file.is_file() and not dst.exists():
+                shutil.copy2(src_file, dst)
+        old_archives = PLUGIN_DIR / "archives"
+        if old_archives.is_dir():
+            new_archives = data_dir / "archives"
+            new_archives.mkdir(parents=True, exist_ok=True)
+            for item in old_archives.glob("*.json"):
+                dst = new_archives / item.name
+                if not dst.exists():
+                    shutil.copy2(item, dst)
+    except Exception as exc:  # noqa: BLE001 - 迁移失败不影响运行
+        try:
+            logger.warning(f"[fish_guard] 旧数据迁移失败（不影响使用）：{exc}")
+        except Exception:
+            pass
 
 
 def _is_plain(component) -> bool:
@@ -63,11 +121,16 @@ class FishTalkGuard(Star):
     def __init__(self, context: Context, config: dict | None = None):
         super().__init__(context)
         self.config = config if config is not None else {}
-        self.store = LexiconStore(PLUGIN_DIR)
-        self.logs = LogStore(PLUGIN_DIR)
-        self.stats = StatsStore(PLUGIN_DIR)
-        self.archives = ArchiveStore(PLUGIN_DIR)
-        self.style = StyleStore(PLUGIN_DIR)
+        global DATA_DIR
+        if DATA_DIR is None:
+            DATA_DIR = resolve_data_dir()
+        self.data_dir = Path(DATA_DIR)
+        _migrate_legacy_data(self.data_dir)
+        self.store = LexiconStore(self.data_dir)
+        self.logs = LogStore(self.data_dir)
+        self.stats = StatsStore(self.data_dir)
+        self.archives = ArchiveStore(self.data_dir)
+        self.style = StyleStore(self.data_dir)
         self.client = ModelClient(
             context,
             fallback_ids=self._fallback_ids(),

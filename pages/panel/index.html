@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>语气检测：二次重写</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+<div class="topbar">
+  <div>
+    <h1>语气检测：二次重写</h1>
+    <div class="sub">发送前自检：词库预筛 → 判定 → 重写，每次最多改一次</div>
+  </div>
+  <div class="chips" id="chips"></div>
+</div>
+
+<div class="tabs" id="tabs">
+  <button class="tab active" data-view="lexicon">词库</button>
+  <button class="tab" data-view="settings">设置</button>
+  <button class="tab" data-view="preview">试跑</button>
+  <button class="tab" data-view="stats">统计</button>
+  <button class="tab" data-view="style">风格</button>
+  <button class="tab" data-view="archive">存档</button>
+  <button class="tab" data-view="logs">观察日志</button>
+</div>
+
+<!-- ============================ 词库 ============================ -->
+<section class="view active" id="view-lexicon">
+  <div class="libbar" id="libbar"></div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px">
+      <div>
+        <h2 id="lib-title" style="margin:0">禁止词</h2>
+        <div class="hint" id="lib-desc"></div>
+      </div>
+      <div class="row" style="gap:8px">
+        <label class="switch" title="关掉后这个库完全不参与预筛">
+          <input autocomplete="off" type="checkbox" id="lib-enabled">
+          <span class="muted">本库生效</span>
+        </label>
+        <span id="trigger-wrap" style="display:none;align-items:center;gap:6px" title="命中几条鱼言鱼语词条才交给判定模型；不够就放过（高嫌疑词不受限）">
+          <span class="muted" style="font-size:12px">触发阈值</span>
+          <input autocomplete="off" type="number" id="lib-trigger" min="1" max="20" step="1" style="width:64px">
+        </span>
+        <button id="btn-new">+ 新增词条</button>
+        <button id="btn-reset-thresholds" class="ghost" title="把本库所有词条的次数/比例阈值恢复默认">恢复默认阈值</button>
+        <button id="btn-clear-examples" class="ghost" title="清空本库所有词条的替换示例（清完可以重新一键生成）">清除所有示例</button>
+        <button id="btn-restore-builtin" class="ghost" style="display:none" title="把内置鱼言鱼语词条找回来（误删时用）">恢复内置词条</button>
+        <button id="btn-rename-lib" class="ghost" style="display:none">重命名词库</button>
+        <button id="btn-delete-lib" class="danger" style="display:none">删除词库</button>
+        <button id="btn-gen-all" class="primary" style="display:none">一键生成示例</button>
+      </div>
+    </div>
+    <div id="lex-table"></div>
+  </div>
+</section>
+
+<!-- ============================ 设置 ============================ -->
+<section class="view" id="view-settings">
+  <div class="card">
+    <h2>运行</h2>
+    <div class="row">
+      <div class="field" style="flex:1 1 220px">
+        <label class="switch">
+          <input autocomplete="off" type="checkbox" id="set-enabled">
+          <span>启用插件</span>
+        </label>
+        <div class="hint">关掉后完全不动消息，也不调用任何模型。</div>
+      </div>
+      <div class="field" style="flex:1 1 220px">
+        <label class="switch">
+          <input autocomplete="off" type="checkbox" id="set-observe">
+          <span>观察模式（只记录不改写）</span>
+        </label>
+        <div class="hint">调试用：照样判断、照样记日志，但不改消息。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>模型</h2>
+    <div class="row">
+      <div class="field" style="flex:1 1 260px">
+        <label>判定模型</label>
+        <select id="set-judge-provider"></select>
+        <div class="hint">负责判断"这条回复有没有跑偏"，选便宜的就够。</div>
+      </div>
+      <div class="field" style="flex:1 1 260px">
+        <label>重写模型</label>
+        <select id="set-rewrite-provider"></select>
+        <div class="hint">负责改写，语言能力越强效果越好。</div>
+      </div>
+    </div>
+    <div class="field">
+      <label>备用模型（按顺序重试，全部失败就直接发原文）</label>
+      <div id="set-fallback-list" class="checklist"></div>
+      <input type="text" id="set-fallback-extra" autocomplete="off" placeholder="上面没有的模型可以手填 id，多个用英文逗号分隔（可留空）">
+    </div>
+    <div class="row">
+      <div class="field" style="flex:1 1 140px">
+        <label>判定超时（秒）</label>
+        <input type="number" id="set-judge-timeout" autocomplete="off" min="1" step="1">
+      </div>
+      <div class="field" style="flex:1 1 140px">
+        <label>重写超时（秒）</label>
+        <input type="number" id="set-rewrite-timeout" autocomplete="off" min="1" step="1">
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>调用方式</h2>
+    <div class="row">
+      <div class="field" style="flex:1 1 260px">
+        <label class="switch">
+          <input autocomplete="off" type="checkbox" id="set-merge">
+          <span>判定与重写合并成一次调用</span>
+        </label>
+        <div class="hint">两边是同一个模型时才生效。一次请求做完两件事，省一次提示词开销；带「强制补上」的正向词仍走两次。</div>
+      </div>
+      <div class="field" style="flex:1 1 260px">
+        <label class="switch">
+          <input autocomplete="off" type="checkbox" id="set-read-context">
+          <span>让模型看到回复的是哪句话</span>
+        </label>
+        <div class="hint">把对应的用户消息（≤200 字）一起给模型，减少脱离语境的误判。</div>
+      </div>
+    </div>
+    <div class="row">
+      <div class="field" style="flex:1 1 200px">
+        <label class="switch">
+          <input autocomplete="off" type="checkbox" id="set-judge-persona">
+          <span>判定时读人格</span>
+        </label>
+        <div class="hint">判断"像不像这个角色"主要靠人格摘要。</div>
+      </div>
+      <div class="field" style="flex:1 1 200px">
+        <label class="switch">
+          <input autocomplete="off" type="checkbox" id="set-rewrite-persona">
+          <span>重写时读人格</span>
+        </label>
+        <div class="hint">关掉可以少发一段人格摘要。</div>
+      </div>
+      <div class="field" style="flex:1 1 200px">
+        <label class="switch">
+          <input autocomplete="off" type="checkbox" id="set-strict-guard">
+          <span>严格举证（标记句要对上命中词）</span>
+        </label>
+        <div class="hint">开：判定标记的句子必须能对上真实命中词，少误改但容易漏判。关：信任判定模型。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>判断范围</h2>
+    <div class="row">
+      <div class="field" style="flex:1 1 140px">
+        <label>短于此字数不检查</label>
+        <input type="number" id="set-min-chars" autocomplete="off" min="1" step="1">
+        <div class="hint">太短的消息通常没什么可改的。</div>
+      </div>
+      <div class="field" style="flex:1 1 160px">
+        <label>长于此字数整条跳过</label>
+        <input type="number" id="set-max-chars" autocomplete="off" min="50" step="50">
+        <div class="hint">防止超长文本把模型拖慢。</div>
+      </div>
+      <div class="field" style="flex:1 1 140px">
+        <label>每 N 条做一次全局检查</label>
+        <input autocomplete="off" type="number" id="set-global-every" min="1" max="20" step="1">
+        <div class="hint">1＝每条都查（最贵）</div>
+      </div>
+    </div>
+    <div class="row">
+      <div class="field" style="flex:2 1 300px">
+        <label class="switch">
+          <input autocomplete="off" type="checkbox" id="set-global">
+          <span>全局判断（不看关键词，直接读整条消息）</span>
+        </label>
+        <div class="hint">
+          判定模型直接读整条回复"像不像这个角色会说的话"，不必等关键词命中。更全面，但每条都会多一次模型调用。<br>
+          建议先把词库养起来再开：词库命中通常已经能覆盖大部分要改的情况，全局判断主要补"词库没想到的表达"。
+          懒得维护词库、也不介意多花 token，可以直接开。
+        </div>
+      </div>
+      <div class="field" style="flex:1 1 200px">
+        <label class="switch">
+          <input autocomplete="off" type="checkbox" id="set-global-lexicon">
+          <span>全局判断带上词条清单</span>
+        </label>
+        <div class="hint">把风格库的词条名和词给判定模型（不含示例）。</div>
+      </div>
+      <div class="field" style="flex:1 1 200px">
+        <label class="switch">
+          <input autocomplete="off" type="checkbox" id="set-judge-advice">
+          <span>允许判定多给一句建议</span>
+        </label>
+        <div class="hint">判定会多写一句提醒给重写参考，比如"整体偏书面，别改成撒娇"。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>改写范围</h2>
+    <div class="row">
+      <div class="field" style="flex:2 1 300px">
+        <label class="switch">
+          <input autocomplete="off" type="checkbox" id="set-rewrite-all">
+          <span>完全二次重写（每条都重写，不判定）</span>
+        </label>
+        <div class="hint">
+          不看词库、不走判定：每条回复直接交重写模型重写一遍，校验不过就发原文。
+          <b>每条都会调用一次重写模型</b>，是最贵的模式；开了它，全局判断/合并调用/最小改动这些判定相关的开关就不起作用了。
+        </div>
+      </div>
+      <div class="field" style="flex:2 1 300px">
+        <label class="switch">
+          <input autocomplete="off" type="checkbox" id="set-enhance">
+          <span>重写增强（允许增句／删句／改句）</span>
+        </label>
+        <div class="hint">
+          打开后不只改被标记的句子，可以整段重组。红线：不动专业术语与数字、不改变原意、不改变原话情绪。
+          模板味重的长文本效果更明显。
+        </div>
+      </div>
+      <div class="field" style="flex:2 1 300px">
+        <label class="switch">
+          <input autocomplete="off" type="checkbox" id="set-minimal">
+          <span>最小改动（只改命中处）</span>
+        </label>
+        <div class="hint">开：只动命中词那一小段，其余字词保留，最不容易改坏；
+关：允许整句重写，适合不适合"加语气词"的人设，或整句都是模板腔的场合。与"重写增强"互不冲突。</div>
+      </div>
+    </div>
+    <div class="row">
+      <div class="field" style="flex:1 1 200px">
+        <label>改写最短长度（占原文 %，0＝不校验）</label>
+        <input type="number" id="set-min-len" autocomplete="off" min="0" max="1000" step="5">
+        <div class="hint">太短会被判定为"改丢了内容"而放弃改写。</div>
+      </div>
+      <div class="field" style="flex:1 1 200px">
+        <label>改写最长长度（占原文 %，0＝不校验）</label>
+        <input type="number" id="set-max-len" autocomplete="off" min="0" max="1000" step="10">
+        <div class="hint">太长会被判定为"注水"而放弃改写。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>黑名单</h2>
+    <div class="hint">一行一个（或用逗号分隔）。命中的会话／QQ 号／群号直接放行，不判断也不改写。留空＝不启用。</div>
+    <div class="field">
+      <textarea autocomplete="off" id="set-blacklist" style="min-height:90px" placeholder="例：123456789（某个群）&#10;例：987654321（某个用户）"></textarea>
+    </div>
+    <button id="btn-save-blacklist" class="ghost">保存黑名单</button>
+  </div>
+
+  <div class="card">
+    <h2>提示词</h2>
+    <div class="field prompt-field">
+      <div class="prompt-title">判定模型提示词</div>
+      <div class="hint">追加在判定模型提示词末尾。写词库查不出来的要求，比如"语气够不够活泼"。留空＝只对照词库与示例判断。</div>
+      <textarea autocomplete="off" id="set-judge-prompt" style="min-height:120px" placeholder="（留空即可。默认判定只对照词库命中项与示例语气）"></textarea>
+    </div>
+    <div class="field prompt-field">
+      <div class="prompt-title">重写模型提示词</div>
+      <div class="hint">追加在重写模型提示词末尾。可以规定语气、放人格参考。留空＝优先按词条示例的语气生成。</div>
+      <textarea autocomplete="off" id="set-rewrite-prompt" style="min-height:120px" placeholder="（留空即可。默认重写只参照标记句与示例语气）"></textarea>
+    </div>
+    <div class="row">
+      <div class="field" style="flex:1 1 240px">
+        <label>生成示例时参考的人格（留空＝当前默认人格）</label>
+        <input type="text" id="set-persona-name" autocomplete="off" placeholder="可留空">
+      </div>
+      <div class="field" style="flex:1 1 160px">
+        <label>观察日志保留条数</label>
+        <input type="number" id="set-log-keep" autocomplete="off" min="20" max="2000" step="10">
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>诊断包</h2>
+    <div class="hint">出问题时点一下：把版本、词库概况、设置（不含密钥）、统计和最近日志打包成一个 JSON，方便排查。</div>
+    <div class="row" style="gap:8px;margin-top:10px">
+      <button id="btn-diagnostics" class="ghost">导出诊断包</button>
+    </div>
+  </div>
+
+  <div class="save-bar" id="save-bar">
+    <span id="save-bar-text">设置已保存</span>
+    <button id="btn-save-settings" class="primary">保存设置</button>
+  </div>
+</section>
+
+<!-- ============================ 试跑 ============================ -->
+<section class="view" id="view-preview">
+  <div class="card">
+    <h2>试跑自检</h2>
+    <div class="hint" style="margin-bottom:10px">
+      走真实流程（会调用判定/重写模型，花少量 token），但不会改动任何真实消息，也不写观察日志。
+      用来验证词条与提示词调得对不对。
+    </div>
+    <div class="field">
+      <label>待检测文本（贴一条 bot 说过的、你觉得有 AI 味的回复）</label>
+      <textarea autocomplete="off" id="preview-text" style="min-height:110px" placeholder="例：这不是钱的问题，而是信任的问题。"></textarea>
+    </div>
+    <div class="field">
+      <label>（可选）这条回复在回哪句话——填了就能验证"读上下文"的效果</label>
+      <input type="text" id="preview-context" autocomplete="off" placeholder="例：你怎么这么晚才回来呀？">
+    </div>
+    <div class="row">
+      <button class="primary" id="btn-preview">开始试跑</button>
+      <button class="ghost" id="btn-preview-fill">填入示例文本</button>
+    </div>
+  </div>
+  <div id="preview-result"></div>
+</section>
+
+<!-- ============================ 统计 ============================ -->
+<section class="view" id="view-stats">
+  <div class="card">
+    <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px">
+      <div>
+        <h2 style="margin:0">消耗与命中</h2>
+        <div class="hint">按天汇总。命中率＝命中轮次 ÷ 自检轮次；平均消耗只算真正调用过模型的轮次。<br>合并调用（判定与重写同一个模型、一次请求）时两者 token 无法拆分：<b>有改写记为重写消耗，没改写记为判定消耗</b>。</div>
+      </div>
+      <div class="row" style="gap:8px">
+        <label class="muted" style="font-size:12px">最近</label>
+        <select id="stats-range">
+          <option value="7">7 天</option>
+          <option value="14" selected>14 天</option>
+          <option value="30">30 天</option>
+        </select>
+      </div>
+    </div>
+    <div class="statcards" id="stat-cards"></div>
+  </div>
+
+  <div class="card">
+    <h2>命中率趋势</h2>
+    <div class="hint">只有"自检轮次"才会进这条线；越接近上限说明词库覆盖越好。</div>
+    <div class="chart" id="chart-hitrate"></div>
+  </div>
+
+  <div class="card">
+    <h2>token 消耗</h2>
+    <div class="hint">柱高＝当天判定+重写+生成示例的总 token。</div>
+    <div class="chart" id="chart-tokens"></div>
+  </div>
+
+  <div class="card">
+    <h2>按天明细</h2>
+    <div class="hint">早期版本没记 token，那几天的 0 是正常的（不是丢数据）；从 0.2.0 起按天记录完整。</div>
+    <div id="stats-table"></div>
+  </div>
+</section>
+
+<!-- ============================ 风格 ============================ -->
+<section class="view" id="view-style">
+  <div class="card">
+    <h2>风格档案</h2>
+    <div class="hint">
+      从真实回复里学"她怎么说话"，提炼成一段提示词注入判定与重写。
+      <b>留空或停用就不会注入</b>，行为与之前完全一致。<br>
+      注入顺序：内置默认 → <b>风格档案</b> → 你手写的额外提示词 → 词条示例（越后越具体，优先级越高）。
+      启用后每条约多 200~400 token 的输入开销。
+    </div>
+    <div class="row" style="gap:8px;margin:10px 0;align-items:flex-end">
+      <div class="field" style="flex:1 1 220px">
+        <label>当前档案</label>
+        <select id="style-profile"></select>
+      </div>
+      <button id="btn-style-new" class="ghost">新建档案</button>
+      <button id="btn-style-rename" class="ghost">重命名</button>
+      <button id="btn-style-delete" class="danger">删除档案</button>
+      <label class="switch" style="margin-left:auto">
+        <input autocomplete="off" type="checkbox" id="style-enabled">
+        <span>启用注入</span>
+      </label>
+    </div>
+    <div class="row" style="gap:8px;margin-bottom:8px">
+      <span class="muted" id="style-meta">还没有样本</span>
+    </div>
+    <div class="field">
+      <label>风格提示词（可手改；点「提炼」会让模型根据样本生成一版）</label>
+      <textarea autocomplete="off" id="style-prompt" style="min-height:180px"
+        placeholder="（留空＝不注入。可以点下面的「提炼风格」根据样本自动生成，也可以自己写）"></textarea>
+    </div>
+    <div class="row" style="gap:8px">
+      <button id="btn-style-save" class="primary">保存提示词</button>
+      <button id="btn-style-distill" class="ghost">提炼风格（消耗一次调用）</button>
+      <button id="btn-style-ab" class="ghost">对比重写效果（约 4 次调用）</button>
+      <button id="btn-style-export" class="ghost">导出档案</button>
+      <button id="btn-style-import" class="ghost">导入档案</button>
+      <input type="file" id="style-file" accept="application/json,.json" style="display:none">
+    </div>
+    <div id="style-ab-result" style="margin-top:12px"></div>
+    <div class="hint" style="margin-top:8px">
+      提炼需要至少 5 条样本。样本来自「观察日志」里每条回复下面的按钮。<br>
+      对比重写效果：拿样本里的几条原文，分别用「不注入风格」和「注入风格」各重写一次，两版并排给你看，由你自己判断哪版更好（不再由模型打分）。
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>样本（<span id="style-sample-count">0</span> 条）</h2>
+    <div class="hint">好评样本用来学"该怎么说"，差评样本用来学"必须避免什么"。同一段文本可以换类别再标。</div>
+    <div id="style-samples"></div>
+  </div>
+</section>
+
+<!-- ============================ 存档 ============================ -->
+<section class="view" id="view-archive">
+  <div class="card">
+    <h2>存档</h2>
+    <div class="hint">
+      <b>实时自动存档</b>永远跟进当前设置（不可应用、不可删除）；点「保存当前」把当前设置导成一份手动存档，随时可应用。
+      应用某个存档前，若当前设置与已有存档都不同，会先自动生成一份备份；
+      应用后若又改了设置，该存档行会出现「覆写到该存档」。
+    </div>
+    <div class="row" style="gap:8px;margin:10px 0">
+      <button id="btn-archive-save" class="primary">导出当前设置到存档槽</button>
+      <button id="btn-archive-export" class="ghost">导出当前配置</button>
+      <button id="btn-archive-import" class="ghost">导入文件</button>
+      <input type="file" id="archive-file" accept="application/json,.json" style="display:none">
+    </div>
+    <div id="archive-list"></div>
+  </div>
+
+  <div class="card">
+    <h2>存档里都有什么</h2>
+    <div class="hint">
+      <b>全量</b>：所有词库（含自建库、词条、示例、阈值、开关）+ 面板上所有可调设置
+      （模型、超时、全局判断、读人格、提示词、黑名单等）。换机器时导出一份就能带走全部配置。
+    </div>
+  </div>
+</section>
+
+<!-- ============================ 日志 ============================ -->
+<section class="view" id="view-logs">
+  <div class="card">
+    <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px">
+      <h2 style="margin:0">观察日志</h2>
+      <div class="row" style="gap:8px">
+        <button class="ghost" id="btn-logs-refresh">刷新</button>
+        <button class="danger" id="btn-logs-clear">清空</button>
+      </div>
+    </div>
+    <div class="hint" id="logs-hint"></div>
+    <div id="logs-list" style="margin-top:8px"></div>
+  </div>
+</section>
+
+<!-- ============================ 词条编辑 ============================ -->
+<div class="mask" id="mask">
+  <div class="dialog">
+    <h2 id="dlg-title">新增词条</h2>
+    <div class="field">
+      <label>形态</label>
+      <select id="dlg-kind">
+        <option value="single">单独词（一个词，出现即命中）</option>
+        <option value="parallel">并列词（几个词同时出现才命中）</option>
+        <option value="template">模板句（几个词按顺序出现才命中）</option>
+      </select>
+    </div>
+    <div class="field">
+      <label id="dlg-words-label">词条内容</label>
+      <input type="text" id="dlg-words" autocomplete="off" spellcheck="false" placeholder="说白了">
+      <div class="hint" id="dlg-words-hint">单独词填一个词；并列词/模板句用顿号或竖线分隔，例：不是 | 而是</div>
+      <div class="hint" id="dlg-words-preview"></div>
+    </div>
+    <div class="field">
+      <label>名称（可选，面板与提示词里显示用）</label>
+      <input type="text" id="dlg-label" autocomplete="off" spellcheck="false" placeholder="给它起个名字，留空则直接显示词条内容">
+    </div>
+    <div class="field" id="dlg-force-field" style="display:none">
+      <label class="switch">
+        <input autocomplete="off" type="checkbox" id="dlg-force">
+        <span>强制补上（打开后不看语境，缺了就必须补）</span>
+      </label>
+      <div class="hint">关掉时由判定模型决定"这个词在该语境下该不该出现"；打开后判定模型无权豁免，只要缺了就一定让重写模型补上。适合特定角色的固定口癖／固定称呼。</div>
+    </div>
+    <div class="field" id="dlg-position-field" style="display:none">
+      <label>摆放位置</label>
+      <select id="dlg-position"></select>
+      <div class="hint">「自动」＝让模型自然塞进去；选「开头／末尾」则交给程序统一附加——口癖、尾音这种位置固定的词，程序比模型稳。</div>
+    </div>
+    <div class="field" id="dlg-detect-field" style="display:none">
+      <label>检测强度（配合上面的摆放位置）</label>
+      <select id="dlg-detect"></select>
+      <div class="hint">标准＝这个词出现在句子里就算满足；增强＝必须出现在句首／句尾，出现在中间不算。选增强时会自动把挡路的旧语气词换掉。</div>
+    </div>
+    <div class="field">
+      <label>阈值模式（次数与比例二选一）</label>
+      <select id="dlg-threshold-mode">
+        <option value="count">按次数</option>
+        <option value="ratio">按比例</option>
+      </select>
+      <div class="hint" id="dlg-threshold-hint"></div>
+    </div>
+    <div class="row">
+      <div class="field" style="flex:1 1 140px">
+        <div id="dlg-count-wrap">
+          <label id="dlg-count-label">次数阈值</label>
+          <input autocomplete="off" type="number" id="dlg-threshold" min="1" step="1" value="1">
+        </div>
+        <div id="dlg-ratio-wrap" style="display:none">
+          <label>比例阈值%（填 1 就是 1%）</label>
+          <input autocomplete="off" type="number" id="dlg-ratio" min="0.1" max="100" step="0.1" value="1">
+        </div>
+      </div>
+      <div class="field" id="dlg-basis-field" style="flex:1 1 180px;display:none">
+        <label>比例口径</label>
+        <select id="dlg-basis"></select>
+      </div>
+    </div>
+    <div class="field" id="dlg-examples-field">
+      <label>替换示例（每行一条，重写时权重最高）</label>
+      <textarea autocomplete="off" id="dlg-examples" placeholder="你等等，这不叫X，这叫Y吧？"></textarea>
+    </div>
+    <div class="field" id="dlg-always-field" style="display:none">
+      <label class="switch">
+        <input autocomplete="off" type="checkbox" id="dlg-always">
+        <span>高嫌疑（出现即触发判断，不受总量阈值限制）</span>
+      </label>
+      <div class="hint">风格库（鱼言鱼语与自建库）默认要"命中 ≥2 条词条"才交给判定模型；勾上这条，它单独出现也会触发。适合一眼假的高危句式。</div>
+    </div>
+    <div class="field">
+      <label>备注（可选）</label>
+      <input autocomplete="off" type="text" id="dlg-note">
+    </div>
+    <div class="foot">
+      <button class="ghost" id="dlg-cancel">取消</button>
+      <button class="primary" id="dlg-save">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="mask" id="confirm-mask">
+  <div class="dialog" style="width:min(460px,100%)">
+    <h2 id="confirm-title">确认</h2>
+    <div id="confirm-text" class="hint" style="font-size:13px;color:var(--text);line-height:1.7"></div>
+    <div class="foot">
+      <button class="ghost" id="confirm-cancel">取消</button>
+      <button class="primary" id="confirm-ok">确认</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-wrap" id="toasts"></div>
+
+<script src="/api/plugin/page/bridge-sdk.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>

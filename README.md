@@ -45,7 +45,7 @@ git clone <本仓库地址> astrbot_plugin_fish_talk_guard
 
 - AstrBot `>= 4.24.2, < 5`（已在 4.29.4 / 4.30.5 上核对过所用接口）
 - 不需要额外 Python 依赖（只用标准库与 AstrBot 自带的接口）
-- 无数据库、无外网请求：所有数据都是插件目录下的 JSON 文件
+- 无数据库、无外网请求：所有数据都是 AstrBot data/plugin_data/<插件名>/ 下的 JSON 文件
 
 ---
 
@@ -282,11 +282,16 @@ astrbot_plugin_fish_talk_guard/
 ```
 
 运行期数据（词库 `lexicons.json`、日志 `logs.json`、统计 `stats.json`、风格 `style.json`、
-`archives/` 存档目录）会自动生成在插件目录下，不随包发布。
+`archives/` 存档目录）存放在 AstrBot 的 data/plugin_data/astrbot_plugin_fish_talk_guard/ 下（不在插件目录里，升级覆盖插件不会丢数据），不随包发布。
 
 ---
 
 ## 更新日志
+
+### v1.0.1
+
+- 运行期数据改存 AstrBot 的 data/plugin_data/astrbot_plugin_fish_talk_guard/（词库、日志、统计、风格档案、存档），不再写入插件目录
+- 从旧版升级时，若插件目录里还有旧数据，首次启动会自动复制到新位置
 
 ### v1.0.0（首次公开发布）
 

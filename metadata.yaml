@@ -24,11 +24,11 @@ desc: >-
   - 存档：实时自动存档 + 手动存档 + 应用前自动备份，全量保存词库与设置，可导入导出。
 
   建议先用观察模式看几天命中日志，确认不误伤再放开改写。
-version: 1.0.0
-repo: https://github.com/baiscll/astrbot_plugin_fish_talk_guard   # 建好仓库后取消注释并填上，用于更新检查
+version: 1.0.1
+repo: https://github.com/baiscll/astrbot_plugin_fish_talk_guard
 author: baiscll
 astrbot_version: ">=4.24.2,<5"
-category: AI 增强
+category: ai_tools
 tags:
   - 去AI味
   - 语气检测
