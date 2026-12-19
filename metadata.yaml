@@ -25,7 +25,7 @@ desc: >-
 
   建议先用观察模式看几天命中日志，确认不误伤再放开改写。
 version: 1.0.0
-# repo: https://github.com/<你的 GitHub 用户名>/astrbot_plugin_fish_talk_guard   # 建好仓库后取消注释并填上，用于更新检查
+repo: https://github.com/baiscll/astrbot_plugin_fish_talk_guard   # 建好仓库后取消注释并填上，用于更新检查
 author: baiscll
 astrbot_version: ">=4.24.2,<5"
 category: AI 增强
